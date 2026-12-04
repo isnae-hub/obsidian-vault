@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>원탁 AI 단톡방</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 차분한 업무용 메신저, 회의록처럼 또렷하게
+   IDEA: 원탁 회의 — 사람 한 명과 AI 전문가들이 한 테이블에 둘러앉아 서로 말을 주고받는다
+   PICTURE: 대화창 자체가 그림. 상단에 원탁 좌석(참가자 아바타)이 둘러앉은 모습
+   COLOUR and TYPE: 흰 바탕, 잉크 #14161a, 딥 틸 #0b5d63 하나, 참가자별 고유색 / IBM Plex Sans KR
+   LAYOUT: 좌측 방 목록 + 우측 대화. 600px 이하에서는 방 목록을 접는다 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--panel:light-dark(#f4f6f6,#121c1f);--line:light-dark(#dfe4e4,#24333a);--ink:light-dark(#14161a,#e6ecec);--mute:light-dark(#5c6670,#93a3a8);--acc:light-dark(#0b5d63,#4fb3b9);--me:light-dark(#0b5d63,#1f6f75);--bub:light-dark(#f1f4f4,#18252a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:0 14px}
+button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:500}
+.app{display:grid;grid-template-columns:260px minmax(0,1fr);height:100%}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px;gap:12px;overflow:auto}
+aside h1{font-size:20px;margin:0;line-height:1.2}
+aside small{color:var(--mute);font-size:13px}
+.rooms{display:flex;flex-direction:column;gap:4px}
+.room{display:flex;justify-content:space-between;align-items:center;text-align:left;border:0;background:transparent;padding:8px 10px}
+.room.on{background:var(--bg);box-shadow:inset 3px 0 0 var(--acc)}
+.room span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room i{font-style:normal;color:var(--mute);font-size:13px;flex:none;margin-left:8px}
+main{display:flex;flex-direction:column;height:100%}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h2{font-size:18px;margin:0;flex:1}
+.menu{display:none}
+.table{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.seat{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:14px;border:2px solid var(--bg);box-shadow:0 0 0 1px var(--line);position:relative}
+.seat.talk::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid currentColor;animation:p 1s infinite}
+@keyframes p{50%{opacity:.2}}
+@media(prefers-reduced-motion:reduce){.seat.talk::after{animation:none}}
+#log{flex:1;overflow:auto;padding:20px max(3vw,14px);display:flex;flex-direction:column;gap:14px}
+.msg{display:flex;gap:10px;max-width:760px}
+.msg .seat{flex:none}
+.msg .who{font-size:13px;color:var(--mute);margin-bottom:2px}
+.msg .who b{color:var(--ink);font-weight:500}
+.bub{background:var(--bub);padding:10px 14px;border-radius:4px 14px 14px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;flex-direction:row-reverse}
+.msg.me .bub{background:var(--me);color:#fff;border-radius:14px 4px 14px 14px}
+.msg.me .who{text-align:right}
+.msg.pass .bub{color:var(--mute);font-size:14px;background:transparent;border:1px dashed var(--line)}
+.mention{font-weight:700}
+.sys{align-self:center;font-size:13px;color:var(--mute);text-align:center;max-width:560px}
+.empty{margin:auto;max-width:520px;text-align:center;color:var(--mute)}
+.empty h3{color:var(--ink);font-size:24px;margin:0 0 8px;line-height:1.2;text-wrap:balance}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+.chips button{font-size:14px;border-radius:999px}
+footer{border-top:1px solid var(--line);padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--mute)}
+.ctl select{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px}
+.ctl button{min-height:36px;font-size:14px}
+.row{display:flex;gap:8px}
+textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);font-size:16px;min-height:48px;max-height:160px}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;place-items:center;padding:16px;z-index:9}
+.dlg.on{display:grid}
+.card{background:var(--bg);border-radius:14px;padding:20px;width:min(640px,100%);max-height:90vh;overflow:auto}
+.card h3{margin:0 0 12px;font-size:20px}
+.pe{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
+.pe input,.pe textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg);font-size:15px}
+.pe textarea{min-height:60px}
+.pe .on{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
+.note{font-size:13px;color:var(--mute)}
+@media(max-width:700px){.app{grid-template-columns:1fr}aside{position:fixed;inset:0 20% 0 0;z-index:5;transform:translateX(-100%);transition:transform .2s}aside.open{transform:none}.menu{display:inline-block}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside id="side">
+  <div><h1>원탁</h1><small>사람 1명 + AI 여럿이 한 방에서 회의하는 단톡방</small></div>
+  <button class="pri" id="newRoom">+ 새 대화방</button>
+  <div class="rooms" id="rooms"></div>
+  <button id="editP">참가 AI 편집</button>
+  <p class="note">대화는 이 브라우저에만 저장됩니다. 모든 AI는 Claude가 서로 다른 역할을 맡아 답합니다.</p>
+</aside>
+<main>
+  <header>
+    <button class="menu" id="menu" aria-label="방 목록">☰</button>
+    <h2 id="title">대화방</h2>
+    <div class="table" id="seats" aria-label="참가자"></div>
+  </header>
+  <div id="log" aria-live="polite"></div>
+  <footer>
+    <div class="ctl">
+      <label>답하는 방식
+        <select id="mode">
+          <option value="all">모두 차례로 (할 말 없으면 패스)</option>
+          <option value="lead">진행자가 필요한 사람만 지목</option>
+        </select>
+      </label>
+      <label>토론 연장 <select id="rounds"><option>0</option><option selected>1</option><option>2</option><option>3</option></select>회</label>
+      <button id="cont">AI끼리 더 토론</button>
+      <button id="stop" disabled>멈춤</button>
+    </div>
+    <form class="row" id="f">
+      <textarea id="t" rows="1" placeholder="메시지 입력 — @재무 처럼 특정 AI를 부를 수 있어요 (Enter 전송, Shift+Enter 줄바꿈)"></textarea>
+      <button class="pri" id="send">보내기</button>
+    </form>
+  </footer>
+</main>
+</div>
+<div class="dlg" id="dlg"><div class="card">
+  <h3>참가 AI 편집</h3>
+  <p class="note">이름은 @호출에 쓰입니다. 역할 설명이 곧 그 AI의 성격과 전문성이 됩니다.</p>
+  <div id="pl"></div>
+  <div class="row" style="margin-top:12px;justify-content:space-between">
+    <button id="addP">+ AI 추가</button>
+    <div class="row"><button id="resetP">기본값</button><button class="pri" id="closeP">저장</button></div>
+  </div>
+</div></div>
+<script>
+{
+const COLORS=['#0b5d63','#c1121f','#0b4f8a','#7a4b00','#5b3f8c','#2f6b2f','#a33d6b','#3d5a80'];
+const DEF=[
+ {name:'진행자',on:true,role:'회의 진행자. 논점을 정리하고, 의견이 엇갈리면 쟁점을 짚고, 마지막에 결론과 다음 행동을 3줄로 요약한다.'},
+ {name:'재무',on:true,role:'CFO 관점의 재무 전문가. 현금흐름, 손익, 세무 영향, 예산 통제를 숫자 중심으로 본다. 가정은 가정이라고 밝힌다.'},
+ {name:'인사',on:true,role:'인사·노무 전문가. 근로기준법 리스크, 조직·평가·보상, 사람 문제의 현실적인 해법을 본다.'},
+ {name:'법무',on:true,role:'법무·계약 전문가. 가맹사업법, 계약 조항, 분쟁 가능성, 내부통제 관점에서 리스크를 짚는다.'},
+ {name:'반론',on:true,role:'일부러 반대편에 서는 비판가. 다른 참가자 주장의 약점, 빠진 가정, 더 싼 대안을 날카롭지만 예의 있게 지적한다.'}
+];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let P=load('wt_p',DEF.map(x=>({...x})));
+let R=load('wt_r',[]);
+let cur=load('wt_c',null);
+let sample=null,busy=false,ctrl=null,talking=null;
+const ME='나';
+const color=n=>{const i=P.findIndex(p=>p.name===n);return COLORS[(i<0?0:i)%COLORS.length]};
+const room=()=>R.find(r=>r.id===cur);
+function newRoom(){const r={id:Date.now().toString(36),title:'새 대화방',msgs:[],at:Date.now()};R.unshift(r);cur=r.id;persist();render()}
+function persist(){save('wt_r',R);save('wt_c',cur);save('wt_p',P)}
+function renderRooms(){
+  $('#rooms').innerHTML=R.map(r=>`<button class="room${r.id===cur?' on':''}" data-id="${esc(r.id)}"><span>${esc(r.title)}</span><i>${r.msgs.length}</i></button>`).join('')||'<p class="note">아직 대화방이 없어요.</p>';
+}
+function renderSeats(){
+  $('#seats').innerHTML=P.filter(p=>p.on).map(p=>`<div class="seat${talking===p.name?' talk':''}" title="${esc(p.name)}" style="background:${color(p.name)};color:${color(p.name)}"><span style="color:#fff">${esc(p.name[0])}</span></div>`).join('');
+}
+function fmt(t){return esc(t).replace(/@([가-힣A-Za-z0-9_]+)/g,(m,n)=>P.some(p=>p.name===n)||n===ME?`<span class="mention" style="color:${n===ME?'inherit':color(n)}">${m}</span>`:m)}
+function msgHTML(m){
+  if(m.who==='sys')return `<div class="sys">${esc(m.text)}</div>`;
+  const me=m.who===ME,pass=m.pass;
+  return `<div class="msg${me?' me':''}${pass?' pass':''}"><div class="seat" style="background:${me?'var(--me)':color(m.who)}">${esc(m.who[0])}</div><div><div class="who"><b>${esc(m.who)}</b></div><div class="bub">${pass?'(이번엔 패스)':fmt(m.text)}</div></div></div>`;
+}
+function renderLog(){
+  const r=room(),L=$('#log');
+  $('#title').textContent=r?r.title:'원탁';
+  if(!r||!r.msgs.length){
+    L.innerHTML=`<div class="empty"><h3>질문 하나에 전문가 여럿이 함께 답합니다</h3><p>한마디 던지면 참가 AI들이 차례로 의견을 내고, 서로를 @로 불러 반박하거나 보충합니다. 내가 말을 전달해 줄 필요가 없어요.</p><div class="chips">${['내년 가맹점 로열티를 정액에서 매출연동으로 바꾸면?','본사 인원 10% 감축 vs 임금 동결, 어느 쪽이 나을까?','신규 브랜드 런칭 예산 5억, 어디에 먼저 써야 할까?'].map(q=>`<button data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>${sample?'':'<p class="note" style="margin-top:16px">AI 응답 기능은 claude.ai에서 이 페이지를 열 때 동작합니다.</p>'}</div>`;
+    return;
+  }
+  L.innerHTML=r.msgs.map(msgHTML).join('');
+  L.scrollTop=L.scrollHeight;
+}
+function render(){renderRooms();renderSeats();renderLog()}
+function setBusy(b){busy=b;$('#send').disabled=b;$('#cont').disabled=b;$('#stop').disabled=!b;if(!b){talking=null;renderSeats()}}
+function transcript(r){return r.msgs.filter(m=>m.who!=='sys'&&!m.pass).slice(-30).map(m=>`[${m.who}] ${m.text}`).join('\n\n')}
+function mentions(t){return [...new Set([...t.matchAll(/@([가-힣A-Za-z0-9_]+)/g)].map(x=>x[1]).filter(n=>P.some(p=>p.on&&p.name===n)))]}
+async function speak(p,r,hint){
+  const others=P.filter(x=>x.on&&x.name!==p.name).map(x=>`@${x.name}(${x.role.split('.')[0]})`).join(', ');
+  const prompt=`당신은 단톡방 참가자 "${p.name}"입니다.\n역할: ${p.role}\n\n이 방에는 사용자 "@${ME}"와 다른 AI 참가자들이 있습니다: ${others}\n\n규칙:\n- 한국어 메신저 말투로, 핵심부터 3~6문장. 필요하면 짧은 목록 사용. 마크다운 제목·굵게 표시는 쓰지 마세요.\n- 앞사람 말을 반복하지 말고, 동의·반박·보충할 점만 말하세요. 다른 참가자를 지칭할 땐 @이름 을 쓰세요.\n- 다른 참가자의 의견이 꼭 필요할 때만 그 사람을 @이름으로 불러 질문하세요(한 번에 한 명).\n- 확실하지 않은 사실·숫자는 추정이라고 밝히세요.\n- 보탤 말이 없으면 정확히 PASS 한 단어만 쓰세요.\n- [${p.name}] 같은 이름표를 앞에 붙이지 마세요.\n${hint?'\n지금 상황: '+hint+'\n':''}\n대화 기록:\n${transcript(r)}\n\n이제 "${p.name}"로서 다음 메시지를 쓰세요.`;
+  const m={who:p.name,text:'…'};r.msgs.push(m);talking=p.name;renderSeats();renderLog();
+  ctrl=new AbortController();
+  try{
+    const res=await sample(prompt,{cache:false,signal:ctrl.signal,onText:({text})=>{m.text=text||'…';const b=$('#log').lastElementChild?.querySelector('.bub');if(b){b.innerHTML=fmt(m.text);$('#log').scrollTop=1e9}}});
+    m.text=(res.text||'').replace(/^\s*\[[^\]]+\]\s*/,'').trim();
+    if(!m.text||/^PASS\.?$/i.test(m.text)){m.pass=true;m.text=''}
+  }catch(e){
+    if(ctrl.signal.aborted){m.text=(m.text==='…'?'':m.text);if(!m.text)r.msgs.pop();throw e}
+    r.msgs.pop();
+    r.msgs.push({who:'sys',text:e&&e.code==='rate_limited'?'요청이 많아 잠시 쉬어야 해요. 조금 뒤 다시 시도해 주세요.':e&&e.code==='not_granted'?'AI 사용 권한이 허용되지 않았어요.':'응답을 받지 못했어요: '+(e&&e.message||'오류')});
+    renderLog();throw e;
+  }
+  r.at=Date.now();persist();renderLog();renderRooms();
+  return m;
+}
+async function runTurn(first,extra){
+  const r=room();if(!r||!sample)return;
+  setBusy(true);
+  const on=P.filter(p=>p.on);
+  const lead=on.find(p=>p.name==='진행자');
+  let q=first.length?first:($('#mode').value==='lead'&&lead?[lead.name]:on.map(p=>p.name));
+  const fromLead=!first.length&&$('#mode').value==='lead';
+  let budget=on.length+3+extra*on.length,said=new Set();
+  try{
+    while(q.length&&budget-->0){
+      const n=q.shift(),p=on.find(x=>x.name===n);if(!p)continue;
+      const hint=fromLead&&n==='진행자'&&!said.size?'먼저 이 질문에 꼭 필요한 참가자 1~3명을 @이름으로 지목해 의견을 요청하세요. 직접 길게 답하지 마세요.':'';
+      const m=await speak(p,r,hint);said.add(n);
+      if(!m.pass){for(const x of mentions(m.text))if(x!==n&&!q.includes(x))q.push(x)}
+      if(!q.length&&extra>0){extra--;q=on.map(p=>p.name).filter(x=>x!=='진행자');if(lead)q.push('진행자');r.msgs.push({who:'sys',text:'토론을 한 바퀴 더 이어갑니다'});renderLog()}
+    }
+  }catch(e){}
+  ctrl=null;setBusy(false);
+}
+async function send(text){
+  text=text.trim();if(!text||busy)return;
+  if(!room())newRoom();
+  const r=room();
+  r.msgs.push({who:ME,text});
+  if(r.title==='새 대화방')r.title=text.slice(0,24);
+  persist();render();$('#t').value='';
+  if(!sample){r.msgs.push({who:'sys',text:'AI 응답은 claude.ai에서 이 페이지를 열었을 때만 동작합니다.'});renderLog();return}
+  await runTurn(mentions(text),+$('#rounds').value);
+}
+function renderP(){
+  $('#pl').innerHTML=P.map((p,i)=>`<div class="pe"><div class="seat" style="background:${COLORS[i%COLORS.length]}">${esc(p.name[0]||'?')}</div><div><input data-i="${i}" data-k="name" value="${esc(p.name)}" aria-label="이름"><textarea data-i="${i}" data-k="role" aria-label="역할">${esc(p.role)}</textarea></div><div><label class="on"><input type="checkbox" data-i="${i}" data-k="on" ${p.on?'checked':''}>참가</label><button data-del="${i}" aria-label="삭제">삭제</button></div></div>`).join('');
+}
+$('#f').addEventListener('submit',e=>{e.preventDefault();send($('#t').value)});
+$('#t').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send($('#t').value)}});
+$('#t').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(160,e.target.scrollHeight)+'px'});
+$('#log').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(b)send(b.dataset.q)});
+$('#rooms').addEventListener('click',e=>{const b=e.target.closest('.room');if(b&&!busy){cur=b.dataset.id;persist();render();$('#side').classList.remove('open')}});
+$('#newRoom').addEventListener('click',()=>{if(!busy){newRoom();$('#side').classList.remove('open')}});
+$('#menu').addEventListener('click',()=>$('#side').classList.toggle('open'));
+$('#stop').addEventListener('click',()=>{ctrl&&ctrl.abort()});
+$('#cont').addEventListener('click',()=>{const r=room();if(r&&r.msgs.length&&sample&&!busy){r.msgs.push({who:'sys',text:'AI끼리 토론을 이어갑니다'});renderLog();runTurn(P.filter(p=>p.on&&p.name!=='진행자').map(p=>p.name).concat(P.some(p=>p.on&&p.name==='진행자')?['진행자']:[]),0)}});
+$('#editP').addEventListener('click',()=>{renderP();$('#dlg').classList.add('on')});
+$('#pl').addEventListener('input',e=>{const i=e.target.dataset.i,k=e.target.dataset.k;if(i==null)return;P[i][k]=k==='on'?e.target.checked:k==='name'?e.target.value.replace(/[\s@]/g,''):e.target.value});
+$('#pl').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!=null&&P.length>1){P.splice(+d,1);renderP()}});
+$('#addP').addEventListener('click',()=>{if(P.length<8){P.push({name:'새AI'+(P.length+1),on:true,role:'역할을 적어 주세요.'});renderP()}});
+$('#resetP').addEventListener('click',()=>{P=DEF.map(x=>({...x}));renderP()});
+$('#closeP').addEventListener('click',()=>{P=P.filter(p=>p.name);persist();$('#dlg').classList.remove('on');render()});
+if(cur&&!room())cur=R[0]?.id||null;
+render();
+(async()=>{for(let i=0;i<30&&!window.claude;i++)await new Promise(r=>setTimeout(r,100));try{sample=window.claude?await window.claude.use('sample'):null}catch(e){sample=null}renderLog()})();
+}
+</script>
+</body>
+</html>

@@ -28,15 +28,21 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** 휴대폰 재생음을 받아 곧바로 MP3로 저장한다. */
+/**
+ * 휴대폰 재생음을 받아 곧바로 MP3로 저장한다.
+ * 녹음이 끝나도 캡처 동의를 쥐고 대기해서, 다음 녹음은 동의 창 없이 시작한다.
+ */
 public class RecordService extends Service {
     enum State { IDLE, RECORDING, SAVING }
 
+    static final String START = "com.soundcutter.START";
     static final String STOP = "com.soundcutter.STOP";
+    static final String RELEASE = "com.soundcutter.RELEASE";
     private static final int RATE = 44100;
 
     // 화면이 주기적으로 읽어 가는 상태
     static volatile State state = State.IDLE;
+    static volatile boolean armed; // 동의를 받아 둔 상태
     static volatile long elapsedMs;
     static volatile long silentMs;
     static final AtomicInteger level = new AtomicInteger();
@@ -50,47 +56,78 @@ public class RecordService extends Service {
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null || STOP.equals(intent.getAction())) {
+        String action = intent == null ? STOP : intent.getAction();
+        if (STOP.equals(action) || RELEASE.equals(action)) {
             running = false;
-            if (state == State.IDLE) stopSelf();
+            if (RELEASE.equals(action)) releaseProjection();
+            if (state == State.IDLE && projection == null) shutdown();
             return START_NOT_STICKY;
         }
         if (state != State.IDLE) return START_NOT_STICKY;
         try {
-            // Android 14: 캡처 동의 뒤, getMediaProjection 전에 포그라운드 서비스여야 한다.
-            startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
-            start(intent.getParcelableExtra("data"));
+            Intent consent = intent.getParcelableExtra("data");
+            if (consent != null) {
+                releaseProjection();
+                // Android 14: 캡처 동의 뒤, getMediaProjection 전에 포그라운드 서비스여야 한다.
+                startForeground(1, notification(true), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+                openProjection(consent);
+            }
+            if (projection == null) throw new IllegalStateException("녹음 버튼을 다시 눌러 주세요");
+            start();
+            getSystemService(NotificationManager.class).notify(1, notification(true));
         } catch (Exception e) {
+            releaseProjection();
             finish("녹음을 시작하지 못했습니다: " + e.getMessage());
         }
         return START_NOT_STICKY;
     }
 
-    private Notification notification() {
+    private Notification notification(boolean recording) {
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel("rec", "녹음 상태", NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        PendingIntent stop = PendingIntent.getService(this, 0,
-                new Intent(this, RecordService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent button = PendingIntent.getService(this, 0,
+                new Intent(this, RecordService.class).setAction(recording ? STOP : RELEASE), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, "rec")
                 .setSmallIcon(R.drawable.ic_wave)
                 .setColor(getColor(R.color.rec))
-                .setContentTitle("내부 소리 녹음 중")
+                .setContentTitle(recording ? "내부 소리 녹음 중" : "녹음 대기 중")
+                .setContentText(recording ? null : "녹음하고 있지 않습니다. 앱에서 누르면 바로 시작합니다")
                 .setContentIntent(open)
-                .setUsesChronometer(true)
+                .setUsesChronometer(recording)
+                .setShowWhen(recording)
                 .setWhen(System.currentTimeMillis())
                 .setOngoing(true)
-                .addAction(new Notification.Action.Builder(null, "정지하고 저장", stop).build())
+                .addAction(new Notification.Action.Builder(null, recording ? "정지하고 저장" : "대기 끝내기", button).build())
                 .build();
     }
 
-    private void start(Intent data) throws Exception {
+    private void openProjection(Intent consent) {
+        MediaProjection p = getSystemService(MediaProjectionManager.class).getMediaProjection(Activity.RESULT_OK, consent);
+        p.registerCallback(new MediaProjection.Callback() {
+            // 사용자가 상태 표시줄에서 끄거나 시스템이 회수한 경우
+            @Override public void onStop() {
+                if (projection != p) return;
+                projection = null;
+                armed = false;
+                running = false;
+                if (state == State.IDLE) shutdown();
+            }
+        }, main);
+        projection = p;
+        armed = true;
+    }
+
+    private void releaseProjection() {
+        MediaProjection p = projection;
+        projection = null;
+        armed = false;
+        if (p != null) p.stop();
+    }
+
+    private void start() throws Exception {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             throw new SecurityException("마이크 권한이 없습니다");
-        projection = getSystemService(MediaProjectionManager.class).getMediaProjection(Activity.RESULT_OK, data);
-        projection.registerCallback(new MediaProjection.Callback() {
-            @Override public void onStop() { running = false; }
-        }, main);
         AudioPlaybackCaptureConfiguration config = new AudioPlaybackCaptureConfiguration.Builder(projection)
                 .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
                 .addMatchingUsage(AudioAttributes.USAGE_GAME)
@@ -162,16 +199,21 @@ public class RecordService extends Service {
     private void finish(String message) {
         running = false;
         if (record != null) { record.release(); record = null; }
-        if (projection != null) { projection.stop(); projection = null; }
         state = State.IDLE;
         if (MainActivity.visible) result = message;
         else Toast.makeText(getApplicationContext(), message, Toast.LENGTH_LONG).show();
+        if (projection == null) shutdown();
+        else getSystemService(NotificationManager.class).notify(1, notification(false));
+    }
+
+    private void shutdown() {
         stopForeground(true);
         stopSelf();
     }
 
     @Override public void onDestroy() {
         running = false;
+        releaseProjection();
         super.onDestroy();
     }
 }

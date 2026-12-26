@@ -56,6 +56,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     private final Adapter adapter = new Adapter();
     private final GradientDrawable dot = new GradientDrawable();
     private RecordService.State shown;
+    private boolean shownArmed;
     private MediaPlayer player;
     private Uri playing;
 
@@ -119,11 +120,14 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             ui.liveWave.add(RecordService.level.getAndSet(0) / 32768f);
             ui.status.setText(RecordService.silentMs > 3000 ? R.string.record_silent : R.string.record_on);
         }
+        if (s == RecordService.State.IDLE && RecordService.armed != shownArmed) shown = null;
         if (s != shown) {
+            shownArmed = RecordService.armed;
             boolean rec = s == RecordService.State.RECORDING;
             if (rec) { ui.liveWave.reset(); stopPlayback(); }
             ui.live.setVisibility(rec ? View.VISIBLE : View.GONE);
-            if (!rec) ui.status.setText(s == RecordService.State.SAVING ? R.string.saving : R.string.record_idle);
+            if (!rec) ui.status.setText(s == RecordService.State.SAVING ? R.string.saving
+                    : shownArmed ? R.string.record_ready : R.string.record_idle);
             ui.record.setEnabled(s != RecordService.State.SAVING);
             ui.record.setAlpha(s == RecordService.State.SAVING ? 0.4f : 1);
             ui.record.setContentDescription(getString(rec ? R.string.stop_rec : R.string.start_rec));
@@ -158,6 +162,9 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             requestPermissions(Build.VERSION.SDK_INT >= 33
                     ? new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
                     : new String[]{Manifest.permission.RECORD_AUDIO}, 0);
+        } else if (RecordService.armed) {
+            stopPlayback();
+            startService(new Intent(this, RecordService.class).setAction(RecordService.START));
         } else {
             stopPlayback();
             MediaProjectionManager m = getSystemService(MediaProjectionManager.class);

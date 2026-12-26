@@ -7,6 +7,7 @@
     <string name="empty_title">아직 녹음이 없습니다</string>
     <string name="empty_body">아래 빨간 버튼을 누르고 소리를 재생하세요.</string>
     <string name="record_idle">휴대폰 내부 소리 녹음</string>
+    <string name="record_ready">준비됨. 누르면 바로 녹음합니다</string>
     <string name="record_on">녹음 중</string>
     <string name="record_silent">지금은 들어오는 소리가 없습니다\n재생 중이라면 그 앱이 녹음을 막은 것입니다</string>
     <string name="saving">MP3로 저장하는 중</string>

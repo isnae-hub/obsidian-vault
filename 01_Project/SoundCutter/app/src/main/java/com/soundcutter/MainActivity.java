@@ -54,6 +54,8 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
+    // 33 미만에는 내보내기 플래그가 없다. 브로드캐스트는 setPackage로 이 앱에만 보낸다.
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
     @Override protected void onResume() {
         super.onResume();
         IntentFilter filter = new IntentFilter(RecordService.CHANGED);

@@ -93,6 +93,8 @@ public class RecordService extends Service {
                 .build();
         int min = AudioRecord.getMinBufferSize(Wav.RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT);
         final int size = Math.max(min * 4, 65536);
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            throw new SecurityException("마이크 권한이 없습니다");
         record = new AudioRecord.Builder()
                 .setAudioFormat(format)
                 .setBufferSizeInBytes(size)

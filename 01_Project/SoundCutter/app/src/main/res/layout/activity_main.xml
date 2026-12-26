@@ -49,7 +49,7 @@
 
     <LinearLayout android:id="@+id/panel" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:background="@drawable/panel_top" android:gravity="center_horizontal" android:orientation="vertical"
-        android:paddingHorizontal="20dp" android:paddingTop="20dp" android:paddingBottom="20dp">
+        android:paddingHorizontal="20dp" android:paddingTop="20dp" android:paddingBottom="12dp">
         <LinearLayout android:id="@+id/live" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center_horizontal" android:orientation="vertical" android:visibility="gone">
             <TextView android:id="@+id/timer" style="@style/Digits" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -76,5 +76,8 @@
             android:contentDescription="@string/start_rec">
             <View android:id="@+id/record_dot" android:layout_width="60dp" android:layout_height="60dp" android:layout_gravity="center" />
         </FrameLayout>
+        <com.google.android.material.button.MaterialButton android:id="@+id/link" style="@style/Widget.Material3.Button.TextButton.Icon"
+            android:layout_width="wrap_content" android:layout_height="48dp" android:layout_marginTop="8dp" android:text="@string/link_button"
+            android:textColor="@color/wave" android:textSize="16sp" app:icon="@drawable/ic_link" app:iconTint="@color/wave" />
     </LinearLayout>
 </LinearLayout>

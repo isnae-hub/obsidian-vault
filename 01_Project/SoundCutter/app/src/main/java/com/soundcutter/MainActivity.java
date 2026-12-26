@@ -3,6 +3,8 @@ package com.soundcutter;
 import android.Manifest;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.GradientDrawable;
@@ -28,6 +30,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import com.soundcutter.databinding.ActivityMainBinding;
+import com.soundcutter.databinding.DialogLinkBinding;
 import com.soundcutter.databinding.DialogNameBinding;
 import com.soundcutter.databinding.ItemRecordingBinding;
 
@@ -59,6 +62,8 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     private boolean shownArmed;
     private MediaPlayer player;
     private Uri playing;
+    private String link, linkTitle; // 녹음이 시작되면 열 유튜브 주소
+    private androidx.appcompat.app.AlertDialog linkDialog;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -83,6 +88,13 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         ui.source.addOnButtonCheckedListener((g, id, checked) -> {
             if (checked) { store.setMic(id == R.id.source_mic); shown = null; }
         });
+        ui.link.setOnClickListener(v -> askLink(clipboardLink(), null));
+        if (saved != null) {
+            link = saved.getString("link");
+            linkTitle = saved.getString("linkTitle");
+        } else {
+            receiveShare(getIntent());
+        }
         ui.folderCard.setOnClickListener(v -> chooseFolder());
         ui.settings.setOnClickListener(v -> showSettings());
     }
@@ -120,9 +132,11 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     private void updateRecorder() {
         RecordService.State s = RecordService.state;
         if (s == RecordService.State.RECORDING) {
+            if (link != null) openLink();
             ui.timer.setText(Mp3.time(RecordService.elapsedMs));
             ui.liveWave.add(RecordService.level.getAndSet(0) / 32768f);
-            ui.status.setText(RecordService.silentMs > 3000 
+            if (RecordService.autoStopSeconds > 0) ui.status.setText("유튜브 녹음 중\n소리가 " + RecordService.autoStopSeconds + "초 멈추면 자동으로 저장합니다");
+            else ui.status.setText(RecordService.silentMs > 3000 
                     ? RecordService.mic ? R.string.record_silent_mic : R.string.record_silent : R.string.record_on);
         }
         if (s == RecordService.State.IDLE && RecordService.armed != shownArmed) shown = null;
@@ -133,6 +147,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             ui.live.setVisibility(rec ? View.VISIBLE : View.GONE);
             if (!rec) ui.status.setText(s == RecordService.State.SAVING ? R.string.saving
                     : store.mic() ? R.string.record_idle_mic : shownArmed ? R.string.record_ready : R.string.record_idle);
+            ui.link.setVisibility(rec ? View.GONE : View.VISIBLE);
             ui.source.setVisibility(rec ? View.GONE : View.VISIBLE);
             ui.record.setEnabled(s != RecordService.State.SAVING);
             ui.record.setAlpha(s == RecordService.State.SAVING ? 0.4f : 1);
@@ -164,18 +179,26 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     private void toggleRecording() {
         if (RecordService.state == RecordService.State.RECORDING) {
             startService(new Intent(this, RecordService.class).setAction(RecordService.STOP));
-        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        } else {
+            link = linkTitle = null;
+            begin();
+        }
+    }
+
+    /** 권한과 동의를 차례로 받고 녹음을 시작한다. link가 있으면 유튜브 녹음이다. */
+    private void begin() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(Build.VERSION.SDK_INT >= 33
                     ? new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
                     : new String[]{Manifest.permission.RECORD_AUDIO}, 0);
-        } else if (store.mic()) {
-            stopPlayback();
-            startForegroundService(new Intent(this, RecordService.class).setAction(RecordService.START).putExtra("mic", true));
+            return;
+        }
+        stopPlayback();
+        if (link == null && store.mic()) {
+            startForegroundService(recordIntent().putExtra("mic", true));
         } else if (RecordService.armed) {
-            stopPlayback();
-            startService(new Intent(this, RecordService.class).setAction(RecordService.START));
+            startService(recordIntent());
         } else {
-            stopPlayback();
             MediaProjectionManager m = getSystemService(MediaProjectionManager.class);
             // Android 14부터는 '앱 하나만'이 기본이라 전체 화면으로 고정해야 모든 앱의 소리가 들어온다.
             startActivityForResult(Build.VERSION.SDK_INT >= 34
@@ -184,17 +207,85 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         }
     }
 
+    private Intent recordIntent() {
+        Intent i = new Intent(this, RecordService.class).setAction(RecordService.START);
+        if (link != null) i.putExtra("quiet", store.quietSeconds()).putExtra("title", linkTitle);
+        return i;
+    }
+
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) toggleRecording();
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin();
         else message("휴대폰 설정에서 마이크 권한을 허용해 주세요. 내부 소리 녹음에도 필요합니다");
+    }
+
+    // ---- 유튜브 링크 ----
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        receiveShare(i);
+    }
+
+    private void receiveShare(Intent i) {
+        if (!Intent.ACTION_SEND.equals(i.getAction()) || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        String url = YouTubeLink.find(i.getStringExtra(Intent.EXTRA_TEXT));
+        if (url == null) message("유튜브 링크만 받을 수 있습니다");
+        else askLink(url, YouTubeLink.title(i.getStringExtra(Intent.EXTRA_SUBJECT)));
+    }
+
+    private String clipboardLink() {
+        ClipData c = getSystemService(ClipboardManager.class).getPrimaryClip();
+        return c == null || c.getItemCount() == 0 ? null : YouTubeLink.find(c.getItemAt(0).coerceToText(this));
+    }
+
+    private void askLink(String url, String title) {
+        if (RecordService.state != RecordService.State.IDLE) { message("녹음을 먼저 정지해 주세요"); return; }
+        if (linkDialog != null) linkDialog.dismiss();
+        DialogLinkBinding d = DialogLinkBinding.inflate(getLayoutInflater());
+        d.link.setText(url);
+        int q = store.quietSeconds();
+        d.quiet.check(q == 5 ? R.id.quiet_5 : q == 20 ? R.id.quiet_20 : R.id.quiet_10);
+        linkDialog = new MaterialAlertDialogBuilder(this).setTitle(title != null ? title : getString(R.string.link_button))
+                .setView(d.getRoot())
+                .setPositiveButton(R.string.start_rec, null)
+                .setNegativeButton(R.string.cancel, null).show();
+        // 링크가 틀리면 창을 닫지 않고 알려 준다.
+        linkDialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String found = YouTubeLink.find(d.link.getText());
+            if (found == null) { d.box.setError(getString(R.string.link_bad)); return; }
+            int id = d.quiet.getCheckedButtonId();
+            store.setQuietSeconds(id == R.id.quiet_5 ? 5 : id == R.id.quiet_20 ? 20 : 10);
+            link = found;
+            linkTitle = found.equals(url) ? title : null;
+            linkDialog.dismiss();
+            begin();
+        });
+    }
+
+    /** 녹음이 실제로 시작된 뒤에 유튜브를 열어야 앞부분이 빠지지 않는다. */
+    private void openLink() {
+        Uri u = Uri.parse(link);
+        link = linkTitle = null;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (android.content.ActivityNotFoundException e) {
+            startService(new Intent(this, RecordService.class).setAction(RecordService.STOP));
+            message("유튜브를 열 수 없습니다");
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("link", link);
+        out.putString("linkTitle", linkTitle);
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
         if (result != Activity.RESULT_OK || data == null) return;
         if (code == CAPTURE) {
-            startForegroundService(new Intent(this, RecordService.class).putExtra("data", data));
+            startForegroundService(recordIntent().putExtra("data", data));
         } else if (code == FOLDER) {
             try {
                 store.setFolder(data.getData());

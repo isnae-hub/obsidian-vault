@@ -49,6 +49,16 @@ final class Store {
     boolean mic() { return prefs.getBoolean("mic", false); }
     void setMic(boolean on) { prefs.edit().putBoolean("mic", on).apply(); }
 
+    int quietSeconds() { return prefs.getInt("quiet", 10); }
+    void setQuietSeconds(int s) { prefs.edit().putInt("quiet", s).apply(); }
+
+    /** 파일 이름으로 쓸 수 없는 글자를 바꾸고 길이를 제한한다. */
+    static String safeName(String title) {
+        String s = title.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        if (s.length() > 70) s = s.substring(0, Character.isHighSurrogate(s.charAt(69)) ? 69 : 70).trim();
+        return s;
+    }
+
     private Uri tree() {
         String s = prefs.getString("tree", null);
         return s == null ? null : Uri.parse(s);
@@ -106,7 +116,7 @@ final class Store {
 
     /** 저장 폴더에 넣는다. 고른 폴더를 못 쓰면 기본 폴더에 저장하고 false. */
     boolean save(File mp3, String title) throws IOException {
-        String name = title.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim() + ".mp3";
+        String name = safeName(title) + ".mp3";
         if (tree() != null) {
             Uri doc = null;
             try {
@@ -138,7 +148,7 @@ final class Store {
     }
 
     void rename(Item i, String title) throws IOException {
-        String name = title.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim() + ".mp3";
+        String name = safeName(title) + ".mp3";
         try {
             if (tree() != null) {
                 DocumentsContract.renameDocument(resolver, i.uri, name);

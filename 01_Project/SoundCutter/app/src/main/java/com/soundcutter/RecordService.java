@@ -41,10 +41,12 @@ public class RecordService extends Service {
     static final String STOP = "com.soundcutter.STOP";
     static final String RELEASE = "com.soundcutter.RELEASE";
     private static final int RATE = 44100;
+    private static final long AUTO_WAIT_MS = 90_000, AUTO_LIMIT_MS = 3 * 3600_000L;
 
     // 화면이 주기적으로 읽어 가는 상태
     static volatile State state = State.IDLE;
     static volatile boolean mic; // 지금 녹음이 마이크인지
+    static volatile int autoStopSeconds; // 0이면 직접 정지할 때까지
     static volatile boolean armed; // 동의를 받아 둔 상태
     static volatile long elapsedMs;
     static volatile long silentMs;
@@ -55,6 +57,7 @@ public class RecordService extends Service {
     private MediaProjection projection;
     private AudioRecord record;
     private volatile boolean running;
+    private String wantedTitle;
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -69,6 +72,8 @@ public class RecordService extends Service {
         if (state != State.IDLE) return START_NOT_STICKY;
         try {
             mic = intent.getBooleanExtra("mic", false);
+            autoStopSeconds = intent.getIntExtra("quiet", 0);
+            wantedTitle = intent.getStringExtra("title");
             Intent consent = intent.getParcelableExtra("data");
             if (consent != null) {
                 releaseProjection();
@@ -164,10 +169,13 @@ public class RecordService extends Service {
 
     private void run() {
         String title = (mic ? "외부녹음 " : "내부녹음 ") + new SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(new Date());
+        boolean auto = autoStopSeconds > 0;
+        if (auto) title = wantedTitle != null ? Store.safeName(wantedTitle) : title.replace("내부녹음", "유튜브");
         File temp = new File(Store.pendingFolder(this), title + ".mp3");
         Store store = new Store(this);
         String error = null;
-        boolean heard = false;
+        boolean heard = false, limit = false;
+        long firstMs = 0;
         long h = Lame.open(RATE, store.kbps());
         try (FileOutputStream out = new FileOutputStream(temp)) {
             short[] pcm = new short[RATE / 20 * 2]; // 0.05초
@@ -183,11 +191,19 @@ public class RecordService extends Service {
                 int peak = 0;
                 for (int i = 0; i < n; i++) peak = Math.max(peak, Math.abs(pcm[i]));
                 frames += n / 2;
-                if (peak > 30) { lastSound = frames; heard = true; }
+                if (peak > 30) {
+                    if (!heard) firstMs = (frames - n / 2) * 1000 / RATE;
+                    lastSound = frames;
+                    heard = true;
+                }
                 level.accumulateAndGet(peak, Math::max);
                 elapsedMs = frames * 1000 / RATE;
                 silentMs = (frames - lastSound) * 1000 / RATE;
                 out.write(mp3, 0, Math.max(0, Lame.encode(h, pcm, n / 2, mp3)));
+                if (auto) {
+                    limit = elapsedMs >= AUTO_LIMIT_MS;
+                    if (limit || silentMs >= (heard ? autoStopSeconds * 1000L : AUTO_WAIT_MS)) running = false;
+                }
             }
             state = State.SAVING;
             out.write(mp3, 0, Math.max(0, Lame.flush(h, mp3)));
@@ -201,10 +217,18 @@ public class RecordService extends Service {
 
         String message;
         try {
+            if (auto && !heard) {
+                temp.delete();
+                String none = "유튜브 소리가 들어오지 않아 저장하지 않았습니다";
+                main.post(() -> finish(none));
+                return;
+            }
+            if (auto) trimSilence(temp, firstMs, elapsedMs - silentMs);
             boolean chosen = store.save(temp, title);
             temp.delete();
             message = error != null ? error + " (그때까지의 소리는 저장했습니다)"
                     : !chosen ? "지정한 폴더를 쓸 수 없어 Music/SoundCutter에 저장했습니다"
+                    : limit ? "3시간이 되어 정지하고 저장했습니다: " + title + ".mp3"
                     : !heard && mic ? "저장했지만 소리가 없습니다. 마이크가 막혔거나 다른 앱이 쓰고 있을 수 있습니다"
                     : !heard ? "저장했지만 소리가 없습니다. 재생한 앱이 녹음을 차단했을 수 있습니다"
                     : "저장했습니다: " + title + ".mp3";
@@ -213,6 +237,23 @@ public class RecordService extends Service {
         }
         String m = message;
         main.post(() -> finish(m));
+    }
+
+    /** 링크 녹음의 앞뒤 무음을 잘라낸다. 실패하면 원래 녹음을 그대로 쓴다. */
+    private void trimSilence(File temp, long from, long to) {
+        File cut = new File(getCacheDir(), "trimmed.mp3");
+        try (Mp3 m = new Mp3(temp)) {
+            m.write(cut, Math.max(0, from - 200), Math.min(m.durationMs(), to + 500));
+        } catch (java.io.IOException | RuntimeException e) {
+            cut.delete();
+            return;
+        }
+        java.nio.file.Path p = temp.toPath();
+        try {
+            java.nio.file.Files.move(cut.toPath(), p, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (java.io.IOException e) {
+            cut.delete();
+        }
     }
 
     private void finish(String message) {

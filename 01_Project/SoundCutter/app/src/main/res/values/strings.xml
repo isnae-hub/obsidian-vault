@@ -12,6 +12,14 @@
     <string name="record_silent_mic">마이크에 들어오는 소리가 없습니다</string>
     <string name="source_phone">내부 소리</string>
     <string name="source_mic">외부 마이크</string>
+    <string name="link_button">유튜브 링크로 녹음</string>
+    <string name="link_hint">유튜브 링크</string>
+    <string name="auto_stop">소리가 이만큼 멈추면 자동으로 저장</string>
+    <string name="seconds_5">5초</string>
+    <string name="seconds_10">10초</string>
+    <string name="seconds_20">20초</string>
+    <string name="link_note">녹음을 켜고 유튜브를 엽니다. 영상 길이만큼 걸리며, 그동안 유튜브 화면을 켜 두세요. 유튜브의 \'자동재생\'은 꺼 두어야 다음 영상까지 녹음되지 않습니다.</string>
+    <string name="link_bad">유튜브 링크를 넣어 주세요</string>
     <string name="record_on">녹음 중</string>
     <string name="record_silent">지금은 들어오는 소리가 없습니다\n재생 중이라면 그 앱이 녹음을 막은 것입니다</string>
     <string name="saving">MP3로 저장하는 중</string>

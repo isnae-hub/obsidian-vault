@@ -35,6 +35,20 @@ public class Mp3Test {
             check(level(m, 0, 900) < 0.01, "앞 1초 무음");
             check(Math.abs(level(m, 1200, 1900) - 0.73) < 0.05, "가운데 큰 소리");
             check(Math.abs(level(m, 2200, 2900) - 0.09) < 0.02, "뒤 작은 소리");
+            try (Mp3.Decoder d = m.new Decoder()) {
+                short[] pcm = new short[2304];
+                int[][] want = {{1500, 24000}, {2500, 3000}, {500, 0}, {1200, 24000}};
+                for (int[] w : want) {
+                    d.seek(m.frameAt(w[0]));
+                    int n = 0, peak = 0;
+                    for (int k = 0; k < 4; k++) {
+                        int got = d.read(pcm);
+                        n += got;
+                        for (int i = 0; i < got * 2; i++) peak = Math.max(peak, Math.abs(pcm[i]));
+                    }
+                    check(n >= 3 * 1152 && Math.abs(peak - w[1]) < 1500, "위치 이동 재생 " + w[0] + "ms: 샘플 " + n + ", 크기 " + peak);
+                }
+            }
             m.write(dst, 1200, 1900);
             try (Mp3 c = new Mp3(dst)) {
                 check(Math.abs(c.durationMs() - 700) < 30, "구간 남기기 길이 " + c.durationMs());

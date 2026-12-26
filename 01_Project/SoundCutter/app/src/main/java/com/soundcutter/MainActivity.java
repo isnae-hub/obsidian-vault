@@ -79,6 +79,10 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         dot.setColor(getColor(R.color.rec));
         ui.recordDot.setBackground(dot);
         ui.record.setOnClickListener(v -> toggleRecording());
+        ui.source.check(store.mic() ? R.id.source_mic : R.id.source_phone);
+        ui.source.addOnButtonCheckedListener((g, id, checked) -> {
+            if (checked) { store.setMic(id == R.id.source_mic); shown = null; }
+        });
         ui.folderCard.setOnClickListener(v -> chooseFolder());
         ui.settings.setOnClickListener(v -> showSettings());
     }
@@ -118,7 +122,8 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
         if (s == RecordService.State.RECORDING) {
             ui.timer.setText(Mp3.time(RecordService.elapsedMs));
             ui.liveWave.add(RecordService.level.getAndSet(0) / 32768f);
-            ui.status.setText(RecordService.silentMs > 3000 ? R.string.record_silent : R.string.record_on);
+            ui.status.setText(RecordService.silentMs > 3000 
+                    ? RecordService.mic ? R.string.record_silent_mic : R.string.record_silent : R.string.record_on);
         }
         if (s == RecordService.State.IDLE && RecordService.armed != shownArmed) shown = null;
         if (s != shown) {
@@ -127,7 +132,8 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             if (rec) { ui.liveWave.reset(); stopPlayback(); }
             ui.live.setVisibility(rec ? View.VISIBLE : View.GONE);
             if (!rec) ui.status.setText(s == RecordService.State.SAVING ? R.string.saving
-                    : shownArmed ? R.string.record_ready : R.string.record_idle);
+                    : store.mic() ? R.string.record_idle_mic : shownArmed ? R.string.record_ready : R.string.record_idle);
+            ui.source.setVisibility(rec ? View.GONE : View.VISIBLE);
             ui.record.setEnabled(s != RecordService.State.SAVING);
             ui.record.setAlpha(s == RecordService.State.SAVING ? 0.4f : 1);
             ui.record.setContentDescription(getString(rec ? R.string.stop_rec : R.string.start_rec));
@@ -162,6 +168,9 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
             requestPermissions(Build.VERSION.SDK_INT >= 33
                     ? new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
                     : new String[]{Manifest.permission.RECORD_AUDIO}, 0);
+        } else if (store.mic()) {
+            stopPlayback();
+            startForegroundService(new Intent(this, RecordService.class).setAction(RecordService.START).putExtra("mic", true));
         } else if (RecordService.armed) {
             stopPlayback();
             startService(new Intent(this, RecordService.class).setAction(RecordService.START));
@@ -178,7 +187,7 @@ public class MainActivity extends androidx.appcompat.app.AppCompatActivity {
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) toggleRecording();
-        else message("설정에서 마이크 권한을 허용해 주세요. 내부 소리 녹음에도 필요합니다");
+        else message("휴대폰 설정에서 마이크 권한을 허용해 주세요. 내부 소리 녹음에도 필요합니다");
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {

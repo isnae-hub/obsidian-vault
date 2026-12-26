@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">소리자르기</string>
+    <string name="app_name">녹음편집</string>
     <string name="settings">저장 설정</string>
     <string name="save_folder">저장 폴더</string>
     <string name="change">변경</string>
     <string name="empty_title">아직 녹음이 없습니다</string>
-    <string name="empty_body">아래 빨간 버튼을 누르고 소리를 재생하세요.</string>
-    <string name="record_idle">휴대폰 내부 소리 녹음</string>
+    <string name="empty_body">녹음할 소리를 고르고 빨간 버튼을 누르세요.</string>
+    <string name="record_idle">휴대폰에서 재생되는 소리를 녹음합니다</string>
     <string name="record_ready">준비됨. 누르면 바로 녹음합니다</string>
+    <string name="record_idle_mic">마이크로 주변 소리를 녹음합니다</string>
+    <string name="record_silent_mic">마이크에 들어오는 소리가 없습니다</string>
+    <string name="source_phone">내부 소리</string>
+    <string name="source_mic">외부 마이크</string>
     <string name="record_on">녹음 중</string>
     <string name="record_silent">지금은 들어오는 소리가 없습니다\n재생 중이라면 그 앱이 녹음을 막은 것입니다</string>
     <string name="saving">MP3로 저장하는 중</string>
@@ -34,5 +38,5 @@
     <string name="zoom_in">파형 확대</string>
     <string name="zoom_out">파형 축소</string>
     <string name="quality">MP3 음질</string>
-    <string name="waveform">소리 파형. 노란 손잡이를 끌어 구간을 정합니다.</string>
+    <string name="waveform">소리 파형. 노란 손잡이를 끌어 구간을 정하고, 흰 막대를 끌어 소리를 들으며 찾습니다.</string>
 </resources>

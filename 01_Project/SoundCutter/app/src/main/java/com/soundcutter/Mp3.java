@@ -23,6 +23,7 @@ final class Mp3 implements Closeable {
     private int[] offsets = new int[4096];
     private int[] sizes = new int[4096];
     int frames;
+    int sampleRate;
     private double frameMs;
     volatile boolean closed;
 
@@ -72,6 +73,7 @@ final class Mp3 implements Closeable {
                 if (isInfoFrame(pos, size)) { pos += size; continue; }
                 boolean v1 = (u(pos + 1) >> 3 & 3) == 3;
                 int hz = RATES[u(pos + 2) >> 2 & 3] >> (v1 ? 0 : (u(pos + 1) >> 3 & 3) == 2 ? 1 : 2);
+                sampleRate = hz;
                 frameMs = (v1 ? 1152 : 576) * 1000.0 / hz;
             }
             if (frames == offsets.length) {
@@ -95,7 +97,7 @@ final class Mp3 implements Closeable {
 
     long durationMs() { return Math.round(frames * frameMs); }
 
-    private int frameAt(long ms) {
+    int frameAt(long ms) {
         return (int) Math.max(0, Math.min(frames, Math.round(ms / frameMs)));
     }
 
@@ -114,6 +116,33 @@ final class Mp3 implements Closeable {
             }
         }
         if (written == 0) throw new IOException("남는 소리가 없습니다");
+    }
+
+    /** 원하는 프레임부터 PCM으로 풀어 준다. */
+    final class Decoder implements Closeable {
+        private long h = Lame.decoderOpen();
+        private int next;
+        private final ByteBuffer d = data.duplicate();
+        private final byte[] buf = new byte[2048];
+        private final short[] skip = new short[1152 * 2];
+
+        void seek(int frame) {
+            Lame.decoderClose(h);
+            h = Lame.decoderOpen();
+            // 앞 프레임의 데이터를 빌려 쓰는 MP3도 있어, 조금 앞에서부터 풀어 버린다.
+            next = Math.max(0, frame - 10);
+            while (next < frame) read(skip);
+        }
+
+        /** 채널당 샘플 수. 끝이면 0. */
+        int read(short[] stereo) {
+            if (next >= frames) return 0;
+            d.position(offsets[next]);
+            d.get(buf, 0, sizes[next]);
+            return Lame.decode(h, buf, sizes[next++], stereo);
+        }
+
+        @Override public void close() { Lame.decoderClose(h); }
     }
 
     /** 프레임마다 최대 진폭(0~1). 긴 파일은 중간중간 알려 준다. */

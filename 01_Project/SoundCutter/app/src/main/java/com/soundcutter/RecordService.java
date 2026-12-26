@@ -14,8 +14,10 @@ import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioPlaybackCaptureConfiguration;
 import android.media.AudioRecord;
+import android.media.MediaRecorder;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -29,7 +31,7 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 휴대폰 재생음을 받아 곧바로 MP3로 저장한다.
+ * 휴대폰 재생음(내부) 또는 마이크(외부) 소리를 받아 곧바로 MP3로 저장한다.
  * 녹음이 끝나도 캡처 동의를 쥐고 대기해서, 다음 녹음은 동의 창 없이 시작한다.
  */
 public class RecordService extends Service {
@@ -42,6 +44,7 @@ public class RecordService extends Service {
 
     // 화면이 주기적으로 읽어 가는 상태
     static volatile State state = State.IDLE;
+    static volatile boolean mic; // 지금 녹음이 마이크인지
     static volatile boolean armed; // 동의를 받아 둔 상태
     static volatile long elapsedMs;
     static volatile long silentMs;
@@ -65,6 +68,7 @@ public class RecordService extends Service {
         }
         if (state != State.IDLE) return START_NOT_STICKY;
         try {
+            mic = intent.getBooleanExtra("mic", false);
             Intent consent = intent.getParcelableExtra("data");
             if (consent != null) {
                 releaseProjection();
@@ -72,14 +76,22 @@ public class RecordService extends Service {
                 startForeground(1, notification(true), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
                 openProjection(consent);
             }
-            if (projection == null) throw new IllegalStateException("녹음 버튼을 다시 눌러 주세요");
+            foreground(true);
+            if (!mic && projection == null) throw new IllegalStateException("녹음 버튼을 다시 눌러 주세요");
             start();
-            getSystemService(NotificationManager.class).notify(1, notification(true));
         } catch (Exception e) {
             releaseProjection();
             finish("녹음을 시작하지 못했습니다: " + e.getMessage());
         }
         return START_NOT_STICKY;
+    }
+
+    /** 지금 하는 일에 맞는 포그라운드 종류를 신고한다. 틀리면 Android 14가 막는다. */
+    private void foreground(boolean recording) {
+        int type = projection != null ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION : 0;
+        if (recording && mic && Build.VERSION.SDK_INT >= 30) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+        if (type != 0) startForeground(1, notification(recording), type);
+        else startForeground(1, notification(recording));
     }
 
     private Notification notification(boolean recording) {
@@ -91,7 +103,7 @@ public class RecordService extends Service {
         return new Notification.Builder(this, "rec")
                 .setSmallIcon(R.drawable.ic_wave)
                 .setColor(getColor(R.color.rec))
-                .setContentTitle(recording ? "내부 소리 녹음 중" : "녹음 대기 중")
+                .setContentTitle(recording ? mic ? "외부 소리 녹음 중" : "내부 소리 녹음 중" : "녹음 대기 중")
                 .setContentText(recording ? null : "녹음하고 있지 않습니다. 앱에서 누르면 바로 시작합니다")
                 .setContentIntent(open)
                 .setUsesChronometer(recording)
@@ -110,7 +122,7 @@ public class RecordService extends Service {
                 if (projection != p) return;
                 projection = null;
                 armed = false;
-                running = false;
+                if (!mic) running = false;
                 if (state == State.IDLE) shutdown();
             }
         }, main);
@@ -128,18 +140,20 @@ public class RecordService extends Service {
     private void start() throws Exception {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             throw new SecurityException("마이크 권한이 없습니다");
-        AudioPlaybackCaptureConfiguration config = new AudioPlaybackCaptureConfiguration.Builder(projection)
+        int channel = mic ? AudioFormat.CHANNEL_IN_MONO : AudioFormat.CHANNEL_IN_STEREO;
+        int min = AudioRecord.getMinBufferSize(RATE, channel, AudioFormat.ENCODING_PCM_16BIT);
+        AudioRecord.Builder b = new AudioRecord.Builder()
+                .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(RATE).setChannelMask(channel).build())
+                .setBufferSizeInBytes(Math.max(min * 4, RATE * 4));
+        if (mic) b.setAudioSource(MediaRecorder.AudioSource.MIC);
+        else b.setAudioPlaybackCaptureConfig(new AudioPlaybackCaptureConfiguration.Builder(projection)
                 .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
                 .addMatchingUsage(AudioAttributes.USAGE_GAME)
                 .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-                .build();
-        int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT);
-        record = new AudioRecord.Builder()
-                .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build())
-                .setBufferSizeInBytes(Math.max(min * 4, RATE * 4))
-                .setAudioPlaybackCaptureConfig(config)
-                .build();
+                .build());
+        record = b.build();
+        if (record.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("소리 입력을 열 수 없습니다");
         record.startRecording();
         elapsedMs = silentMs = 0;
         level.set(0);
@@ -149,7 +163,7 @@ public class RecordService extends Service {
     }
 
     private void run() {
-        String title = "녹음 " + new SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(new Date());
+        String title = (mic ? "외부녹음 " : "내부녹음 ") + new SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(new Date());
         File temp = new File(Store.pendingFolder(this), title + ".mp3");
         Store store = new Store(this);
         String error = null;
@@ -160,8 +174,12 @@ public class RecordService extends Service {
             byte[] mp3 = new byte[16384];
             long frames = 0, lastSound = 0;
             while (running) {
-                int n = record.read(pcm, 0, pcm.length);
+                int n = record.read(pcm, 0, mic ? pcm.length / 2 : pcm.length);
                 if (n < 0) throw new java.io.IOException("소리 입력이 끊겼습니다 (" + n + ")");
+                if (mic) { // 마이크는 한 채널이라 양쪽에 똑같이 넣는다.
+                    for (int i = n - 1; i >= 0; i--) pcm[2 * i] = pcm[2 * i + 1] = pcm[i];
+                    n *= 2;
+                }
                 int peak = 0;
                 for (int i = 0; i < n; i++) peak = Math.max(peak, Math.abs(pcm[i]));
                 frames += n / 2;
@@ -187,6 +205,7 @@ public class RecordService extends Service {
             temp.delete();
             message = error != null ? error + " (그때까지의 소리는 저장했습니다)"
                     : !chosen ? "지정한 폴더를 쓸 수 없어 Music/SoundCutter에 저장했습니다"
+                    : !heard && mic ? "저장했지만 소리가 없습니다. 마이크가 막혔거나 다른 앱이 쓰고 있을 수 있습니다"
                     : !heard ? "저장했지만 소리가 없습니다. 재생한 앱이 녹음을 차단했을 수 있습니다"
                     : "저장했습니다: " + title + ".mp3";
         } catch (Exception e) {
@@ -203,7 +222,7 @@ public class RecordService extends Service {
         if (MainActivity.visible) result = message;
         else Toast.makeText(getApplicationContext(), message, Toast.LENGTH_LONG).show();
         if (projection == null) shutdown();
-        else getSystemService(NotificationManager.class).notify(1, notification(false));
+        else foreground(false);
     }
 
     private void shutdown() {

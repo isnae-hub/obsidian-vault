@@ -46,6 +46,9 @@ final class Store {
     int kbps() { return prefs.getInt("kbps", 192); }
     void setKbps(int k) { prefs.edit().putInt("kbps", k).apply(); }
 
+    boolean mic() { return prefs.getBoolean("mic", false); }
+    void setMic(boolean on) { prefs.edit().putBoolean("mic", on).apply(); }
+
     private Uri tree() {
         String s = prefs.getString("tree", null);
         return s == null ? null : Uri.parse(s);

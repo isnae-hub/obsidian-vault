@@ -14,13 +14,20 @@ import java.util.Collections;
 
 /** 파형 편집 화면. 청록색 막대는 저장될 소리, 회색 막대는 빠질 소리. */
 public final class CutView extends View {
-    interface Listener { void onRangeChanged(); void onSeek(long ms); }
+    interface Listener {
+        void onRangeDrag(long ms);
+        /** 재생 막대를 끄는 중 */
+        void onScrub(long ms);
+        /** 손잡이나 재생 막대를 놓음 */
+        void onDrop(boolean range);
+        void onSeek(long ms);
+    }
 
     static final long MIN_RANGE = 100;
-    private static final int NONE = 0, START = 1, END = 2, PAN = 3;
+    private static final int NONE = 0, START = 1, END = 2, PAN = 3, SCRUB = 4;
     private static final long[] TICKS = {100, 200, 500, 1000, 2000, 5000, 10000, 15000, 30000, 60000, 120000, 300000, 600000, 1800000};
 
-    long duration = 1, startMs, endMs = 1, cursorMs = -1;
+    long duration = 1, startMs, endMs = 1, cursorMs;
     boolean deleting;
     Listener listener;
     private float[] peaks = new float[0];
@@ -60,7 +67,7 @@ public final class CutView extends View {
 
     void load(long durationMs) {
         duration = durationMs;
-        startMs = 0;
+        startMs = cursorMs = 0;
         endMs = durationMs;
         viewFrom = 0;
         viewSpan = durationMs;
@@ -71,7 +78,7 @@ public final class CutView extends View {
 
     void zoom(double factor) {
         double mid = viewFrom + viewSpan / 2;
-        if (cursorMs >= viewFrom && cursorMs <= viewFrom + viewSpan) mid = cursorMs;
+        if (cursorMs > 0 && cursorMs >= viewFrom && cursorMs <= viewFrom + viewSpan) mid = cursorMs;
         zoom(factor, mid);
     }
 
@@ -139,13 +146,25 @@ public final class CutView extends View {
             c.drawLine(x(t), mid - half, x(t), mid + half, paint);
         }
 
-        if (cursorMs >= 0) {
-            paint.setColor(cursor);
-            paint.setStrokeWidth(2 * dp);
-            c.drawLine(x(cursorMs), top, x(cursorMs), bottom, paint);
-        }
         drawHandle(c, xs, -1, top, bottom);
         drawHandle(c, xe, 1, top, bottom);
+        // 재생 막대: 위쪽 머리를 잡고 끌면 소리가 따라온다.
+        float xc = x(cursorMs), grow = drag == SCRUB ? 3 * dp : 0;
+        paint.setColor(cursor);
+        paint.setStrokeWidth(3 * dp);
+        c.drawLine(xc, top, xc, bottom - 18 * dp, paint);
+        c.drawCircle(xc, top + 6 * dp, 11 * dp + grow, paint);
+        if (drag != NONE && drag != PAN) {
+            long t = drag == START ? startMs : drag == END ? endMs : cursorMs;
+            String label = Mp3.time(t);
+            float half = text.measureText(label) / 2 + 10 * dp;
+            float at = Math.max(half, Math.min(w - half, x(t)));
+            c.drawRoundRect(at - half, 3 * dp, at + half, 28 * dp, 8 * dp, 8 * dp, paint);
+            int old = text.getColor();
+            text.setColor(getContext().getColor(R.color.ink));
+            c.drawText(label, at, 20 * dp, text);
+            text.setColor(old);
+        }
     }
 
     /** 손잡이 몸통은 구간 바깥쪽에 두어 짧은 구간에서도 서로 겹치지 않는다. */
@@ -167,7 +186,7 @@ public final class CutView extends View {
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (!isEnabled()) return false;
         scale.onTouchEvent(e);
-        if (e.getPointerCount() > 1) { drag = NONE; moved = true; return true; }
+        if (e.getPointerCount() > 1) { drop(); moved = true; return true; }
         float x = e.getX();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -175,8 +194,11 @@ public final class CutView extends View {
                 moved = false;
                 // 몸통 중심(선에서 바깥쪽 11dp)까지의 거리로 어느 손잡이인지 고른다.
                 float ds = Math.abs(x - (x(startMs) - 11 * dp)), de = Math.abs(x - (x(endMs) + 11 * dp));
-                drag = Math.min(ds, de) > 30 * dp ? PAN : ds <= de ? START : END;
-                grabOffset = drag == START ? x(startMs) - x : x(endMs) - x;
+                boolean grips = e.getY() > getHeight() - 40 * dp - 34 * dp; // 아래쪽 손잡이 줄
+                if (!grips && Math.abs(x - x(cursorMs)) <= 26 * dp) drag = SCRUB;
+                else drag = Math.min(ds, de) > 30 * dp ? PAN : ds <= de ? START : END;
+                grabOffset = drag == SCRUB ? x(cursorMs) - x : drag == START ? x(startMs) - x : x(endMs) - x;
+                invalidate();
                 break;
             case MotionEvent.ACTION_MOVE:
                 if (Math.abs(x - downX) > slop) moved = true;
@@ -184,7 +206,14 @@ public final class CutView extends View {
                     long t = Math.round(ms(x + grabOffset));
                     if (drag == START) setRange(t, endMs);
                     else setRange(startMs, t);
-                    if (listener != null) listener.onRangeChanged();
+                    if (moved) listener.onRangeDrag(drag == START ? startMs : endMs);
+                    edge(x);
+                } else if (drag == SCRUB) {
+                    if (moved) {
+                        cursorMs = Math.max(0, Math.min(duration, Math.round(ms(x + grabOffset))));
+                        listener.onScrub(cursorMs);
+                        edge(x);
+                    }
                 } else if (drag == PAN && moved) {
                     viewFrom -= (x - lastX) / (getWidth() - 2 * pad) * viewSpan;
                     clamp();
@@ -194,14 +223,28 @@ public final class CutView extends View {
             case MotionEvent.ACTION_UP:
                 if (drag == PAN && !moved) {
                     performClick();
-                    if (listener != null) listener.onSeek(Math.max(0, Math.min(duration, Math.round(ms(x)))));
+                    listener.onSeek(Math.max(0, Math.min(duration, Math.round(ms(x)))));
                 }
-                drag = NONE;
+                drop();
                 break;
             case MotionEvent.ACTION_CANCEL:
-                drag = NONE;
+                drop();
         }
         return true;
+    }
+
+    private void drop() {
+        int was = drag;
+        drag = NONE;
+        invalidate();
+        if (moved && (was == START || was == END || was == SCRUB)) listener.onDrop(was != SCRUB);
+    }
+
+    /** 확대한 상태에서 화면 끝까지 끌면 파형을 조금씩 넘긴다. */
+    private void edge(float x) {
+        if (x < pad) viewFrom -= viewSpan * 0.02;
+        else if (x > getWidth() - pad) viewFrom += viewSpan * 0.02;
+        clamp();
     }
 
     /** 바뀐 쪽만 움직이고 최소 0.1초를 지킨다. */

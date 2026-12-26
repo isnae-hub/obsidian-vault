@@ -11,5 +11,6 @@ final class Lame {
 
     static native long decoderOpen();
     static native int decodePeak(long h, byte[] frame, int length);
+    static native int decode(long h, byte[] frame, int length, short[] stereoOut);
     static native void decoderClose(long h);
 }

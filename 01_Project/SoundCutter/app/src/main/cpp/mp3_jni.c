@@ -66,4 +66,23 @@ jint FN(decodePeak)(JNIEnv *e, jclass c, jlong h, jbyteArray data, jint len) {
     return peak;
 }
 
+/* 프레임 하나를 스테레오 PCM으로 푼다. 채널당 샘플 수를 돌려준다. */
+jint FN(decode)(JNIEnv *e, jclass c, jlong h, jbyteArray data, jint len, jshortArray out) {
+    short l[4608], r[4608];
+    int n, i, room = (*e)->GetArrayLength(e, out) / 2;
+    mp3data_struct info = {0};
+    jbyte *d = (*e)->GetByteArrayElements(e, data, 0);
+    n = hip_decode1_headers((hip_t) (intptr_t) h, (unsigned char *) d, len, l, r, &info);
+    (*e)->ReleaseByteArrayElements(e, data, d, JNI_ABORT);
+    if (n <= 0) return 0;
+    if (n > room) n = room;
+    jshort *o = (*e)->GetShortArrayElements(e, out, 0);
+    for (i = 0; i < n; i++) {
+        o[2 * i] = l[i];
+        o[2 * i + 1] = info.stereo == 2 ? r[i] : l[i];
+    }
+    (*e)->ReleaseShortArrayElements(e, out, o, 0);
+    return n;
+}
+
 void FN(decoderClose)(JNIEnv *e, jclass c, jlong h) { hip_decode_exit((hip_t) (intptr_t) h); }

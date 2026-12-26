@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:fitsSystemWindows="true">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="64dp" android:gravity="center_vertical" android:paddingHorizontal="8dp">
+        <com.google.android.material.button.MaterialButton android:id="@+id/back" style="@style/IconButton"
+            android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/back" app:icon="@drawable/ic_back" />
+        <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginHorizontal="8dp" android:ellipsize="middle" android:singleLine="true"
+            android:textColor="@color/text" android:textSize="20sp" android:textStyle="bold" />
+    </LinearLayout>
+
+    <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/mode"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="16dp"
+        app:checkedButton="@id/mode_keep" app:selectionRequired="true" app:singleSelection="true">
+        <com.google.android.material.button.MaterialButton android:id="@+id/mode_keep" style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1" android:text="@string/keep_mode" android:textSize="16sp" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/mode_delete" style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1" android:text="@string/delete_mode" android:textSize="16sp" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginVertical="10dp">
+        <com.soundcutter.CutView android:id="@+id/wave" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:background="@color/ink" android:contentDescription="@string/waveform" />
+        <com.google.android.material.progressindicator.CircularProgressIndicator android:id="@+id/loading"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center"
+            android:indeterminate="true" app:indicatorColor="@color/wave" />
+    </FrameLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="16dp" android:baselineAligned="false">
+        <com.google.android.material.card.MaterialCardView style="@style/Widget.Material3.CardView.Filled"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginEnd="8dp" app:cardBackgroundColor="@color/card" app:cardCornerRadius="16dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal"
+                android:orientation="vertical" android:paddingTop="10dp" android:paddingBottom="6dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/start"
+                    android:textColor="@color/text_soft" android:textSize="14sp" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                    <com.google.android.material.button.MaterialButton android:id="@+id/start_minus" style="@style/IconButton"
+                        android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/earlier" app:icon="@drawable/ic_minus" />
+                    <TextView android:id="@+id/start_time" style="@style/Digits" android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:gravity="center" android:singleLine="true" android:textSize="20sp" android:textStyle="bold" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/start_plus" style="@style/IconButton"
+                        android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/later" app:icon="@drawable/ic_plus" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+        <com.google.android.material.card.MaterialCardView style="@style/Widget.Material3.CardView.Filled"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+             app:cardBackgroundColor="@color/card" app:cardCornerRadius="16dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal"
+                android:orientation="vertical" android:paddingTop="10dp" android:paddingBottom="6dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/end"
+                    android:textColor="@color/text_soft" android:textSize="14sp" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                    <com.google.android.material.button.MaterialButton android:id="@+id/end_minus" style="@style/IconButton"
+                        android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/earlier" app:icon="@drawable/ic_minus" />
+                    <TextView android:id="@+id/end_time" style="@style/Digits" android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:gravity="center" android:singleLine="true" android:textSize="20sp" android:textStyle="bold" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/end_plus" style="@style/IconButton"
+                        android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/later" app:icon="@drawable/ic_plus" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+        android:paddingVertical="12dp">
+        <com.google.android.material.button.MaterialButton android:id="@+id/zoom_out" style="@style/Widget.Material3.Button.IconButton.Outlined"
+            android:layout_width="52dp" android:layout_height="52dp" android:contentDescription="@string/zoom_out" app:icon="@drawable/ic_zoom_out" app:iconTint="@color/text" />
+        <com.google.android.material.floatingactionbutton.FloatingActionButton android:id="@+id/play"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginHorizontal="32dp"
+            android:contentDescription="@string/play" android:src="@drawable/ic_play" app:backgroundTint="@color/ink" app:elevation="0dp"
+            app:fabCustomSize="68dp" app:maxImageSize="32dp" app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full" app:tint="@color/on_ink" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/zoom_in" style="@style/Widget.Material3.Button.IconButton.Outlined"
+            android:layout_width="52dp" android:layout_height="52dp" android:contentDescription="@string/zoom_in" app:icon="@drawable/ic_zoom_in" app:iconTint="@color/text" />
+    </LinearLayout>
+
+    <com.google.android.material.button.MaterialButton android:id="@+id/save" android:layout_width="match_parent" android:layout_height="64dp"
+        android:layout_marginHorizontal="16dp" android:layout_marginBottom="12dp" android:text="@string/save_mp3" android:textSize="18sp" android:textStyle="bold" />
+</LinearLayout>

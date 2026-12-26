@@ -1,2 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="app_name">소리자르기</string></resources>
+<resources>
+    <string name="app_name">소리자르기</string>
+    <string name="settings">저장 설정</string>
+    <string name="save_folder">저장 폴더</string>
+    <string name="change">변경</string>
+    <string name="empty_title">아직 녹음이 없습니다</string>
+    <string name="empty_body">아래 빨간 버튼을 누르고 소리를 재생하세요.</string>
+    <string name="record_idle">휴대폰 내부 소리 녹음</string>
+    <string name="record_on">녹음 중</string>
+    <string name="record_silent">지금은 들어오는 소리가 없습니다\n재생 중이라면 그 앱이 녹음을 막은 것입니다</string>
+    <string name="saving">MP3로 저장하는 중</string>
+    <string name="start_rec">녹음 시작</string>
+    <string name="stop_rec">녹음 정지</string>
+    <string name="play">재생</string>
+    <string name="pause">일시정지</string>
+    <string name="more">더보기</string>
+    <string name="back">뒤로</string>
+    <string name="share">공유</string>
+    <string name="rename">이름 변경</string>
+    <string name="delete">삭제</string>
+    <string name="cut">자르기</string>
+    <string name="cancel">취소</string>
+    <string name="save">저장</string>
+    <string name="keep_mode">구간 남기기</string>
+    <string name="delete_mode">구간 지우기</string>
+    <string name="start">시작</string>
+    <string name="end">끝</string>
+    <string name="earlier">0.1초 앞으로</string>
+    <string name="later">0.1초 뒤로</string>
+    <string name="save_mp3">MP3로 저장</string>
+    <string name="file_name">파일 이름</string>
+    <string name="zoom_in">파형 확대</string>
+    <string name="zoom_out">파형 축소</string>
+    <string name="quality">MP3 음질</string>
+    <string name="waveform">소리 파형. 노란 손잡이를 끌어 구간을 정합니다.</string>
+</resources>

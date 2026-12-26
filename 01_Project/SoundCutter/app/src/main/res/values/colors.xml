@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="page">#EEF2F3</color>
+    <color name="card">#FFFFFF</color>
+    <color name="ink">#14252B</color>
+    <color name="ink_soft">#22393F</color>
+    <color name="text">#14252B</color>
+    <color name="text_soft">#566970</color>
+    <color name="on_ink">#F2F7F7</color>
+    <color name="on_ink_soft">#9DB3B8</color>
+    <color name="teal">#0B6E69</color>
+    <color name="teal_pale">#D5EAE8</color>
+    <color name="wave">#5AD8C6</color>
+    <color name="wave_off">#48636B</color>
+    <color name="handle">#FFB938</color>
+    <color name="rec">#E8433A</color>
+    <color name="line">#DCE4E6</color>
+</resources>

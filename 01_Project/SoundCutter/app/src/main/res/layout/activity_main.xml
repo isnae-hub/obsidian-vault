@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:fitsSystemWindows="true">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="64dp"
+        android:gravity="center_vertical" android:paddingStart="20dp" android:paddingEnd="8dp">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="@string/app_name" android:textColor="@color/text" android:textSize="26sp" android:textStyle="bold" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/settings" style="@style/IconButton"
+            android:layout_width="48dp" android:layout_height="48dp"
+            android:contentDescription="@string/settings" app:icon="@drawable/ic_tune" />
+    </LinearLayout>
+
+    <com.google.android.material.card.MaterialCardView android:id="@+id/folder_card"
+        style="@style/Widget.Material3.CardView.Filled"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp" app:cardBackgroundColor="@color/teal_pale" app:cardCornerRadius="16dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="60dp" android:gravity="center_vertical" android:paddingHorizontal="16dp" android:paddingVertical="8dp">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_folder"
+                android:importantForAccessibility="no" app:tint="@color/teal" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginHorizontal="14dp" android:orientation="vertical">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/save_folder" android:textColor="@color/text_soft" android:textSize="13sp" />
+                <TextView android:id="@+id/folder_name" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:ellipsize="start" android:singleLine="true" android:textColor="@color/text" android:textSize="16sp" />
+            </LinearLayout>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/change" android:textColor="@color/teal" android:textSize="15sp" android:textStyle="bold" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/list"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:clipToPadding="false" android:paddingHorizontal="16dp" android:paddingTop="12dp" android:paddingBottom="16dp" />
+        <LinearLayout android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="center" android:gravity="center" android:orientation="vertical" android:padding="32dp" android:visibility="gone">
+            <ImageView android:layout_width="56dp" android:layout_height="56dp" android:src="@drawable/ic_wave"
+                android:importantForAccessibility="no" app:tint="#A9BCC0" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp"
+                android:text="@string/empty_title" android:textColor="@color/text" android:textSize="18sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                android:text="@string/empty_body" android:textColor="@color/text_soft" android:textSize="15sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <LinearLayout android:id="@+id/panel" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@drawable/panel_top" android:gravity="center_horizontal" android:orientation="vertical"
+        android:paddingHorizontal="20dp" android:paddingTop="20dp" android:paddingBottom="20dp">
+        <LinearLayout android:id="@+id/live" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_horizontal" android:orientation="vertical" android:visibility="gone">
+            <TextView android:id="@+id/timer" style="@style/Digits" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="@color/on_ink" android:textSize="48sp" />
+            <com.soundcutter.LiveWaveView android:id="@+id/live_wave" android:layout_width="match_parent" android:layout_height="96dp"
+                android:layout_marginVertical="12dp" />
+        </LinearLayout>
+        <TextView android:id="@+id/status" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:gravity="center" android:text="@string/record_idle" android:textColor="@color/on_ink_soft" android:textSize="15sp" />
+        <FrameLayout android:id="@+id/record" android:layout_width="80dp" android:layout_height="80dp" android:layout_marginTop="14dp"
+            android:background="@drawable/rec_ring" android:clickable="true" android:focusable="true"
+            android:contentDescription="@string/start_rec">
+            <View android:id="@+id/record_dot" android:layout_width="60dp" android:layout_height="60dp" android:layout_gravity="center" />
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

@@ -1,5 +1,6 @@
 package com.soundcutter;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -7,6 +8,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
@@ -14,7 +16,6 @@ import android.media.AudioPlaybackCaptureConfiguration;
 import android.media.AudioRecord;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
-import android.os.Environment;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -25,139 +26,152 @@ import java.io.FileOutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 
+/** 휴대폰 재생음을 받아 곧바로 MP3로 저장한다. */
 public class RecordService extends Service {
-    static final String STOP = "com.soundcutter.STOP";
-    static final String CHANGED = "com.soundcutter.CHANGED";
-    static volatile boolean recording;
+    enum State { IDLE, RECORDING, SAVING }
 
+    static final String STOP = "com.soundcutter.STOP";
+    private static final int RATE = 44100;
+
+    // 화면이 주기적으로 읽어 가는 상태
+    static volatile State state = State.IDLE;
+    static volatile long elapsedMs;
+    static volatile long silentMs;
+    static final AtomicInteger level = new AtomicInteger();
+    static volatile String result;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
     private MediaProjection projection;
     private AudioRecord record;
-    private Thread writer;
-    private final Handler main = new Handler(Looper.getMainLooper());
-
-    static File folder(android.content.Context c) {
-        File d = c.getExternalFilesDir(Environment.DIRECTORY_MUSIC);
-        if (d == null) d = c.getFilesDir();
-        return d;
-    }
+    private volatile boolean running;
 
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || STOP.equals(intent.getAction())) {
-            stopRecording();
+            running = false;
+            if (state == State.IDLE) stopSelf();
             return START_NOT_STICKY;
         }
-        if (recording) return START_NOT_STICKY;
+        if (state != State.IDLE) return START_NOT_STICKY;
         try {
-            // Android 14: 캡처 동의 뒤, getMediaProjection 전에 포그라운드 서비스를 시작해야 한다.
+            // Android 14: 캡처 동의 뒤, getMediaProjection 전에 포그라운드 서비스여야 한다.
             startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
             start(intent.getParcelableExtra("data"));
         } catch (Exception e) {
-            toast("녹음을 시작하지 못했습니다: " + e.getMessage());
-            stopRecording();
+            finish("녹음을 시작하지 못했습니다: " + e.getMessage());
         }
         return START_NOT_STICKY;
     }
 
     private Notification notification() {
-        NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("rec", "녹음", NotificationManager.IMPORTANCE_LOW));
+        getSystemService(NotificationManager.class).createNotificationChannel(
+                new NotificationChannel("rec", "녹음 상태", NotificationManager.IMPORTANCE_LOW));
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 0,
                 new Intent(this, RecordService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, "rec")
-                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setSmallIcon(R.drawable.ic_wave)
+                .setColor(getColor(R.color.rec))
                 .setContentTitle("내부 소리 녹음 중")
-                .setContentText("눌러서 정지")
-                .setContentIntent(stop)
+                .setContentIntent(open)
+                .setUsesChronometer(true)
+                .setWhen(System.currentTimeMillis())
                 .setOngoing(true)
+                .addAction(new Notification.Action.Builder(null, "정지하고 저장", stop).build())
                 .build();
     }
 
     private void start(Intent data) throws Exception {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            throw new SecurityException("마이크 권한이 없습니다");
         projection = getSystemService(MediaProjectionManager.class).getMediaProjection(Activity.RESULT_OK, data);
         projection.registerCallback(new MediaProjection.Callback() {
-            @Override public void onStop() { stopRecording(); }
+            @Override public void onStop() { running = false; }
         }, main);
-
         AudioPlaybackCaptureConfiguration config = new AudioPlaybackCaptureConfiguration.Builder(projection)
                 .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
                 .addMatchingUsage(AudioAttributes.USAGE_GAME)
                 .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
                 .build();
-        AudioFormat format = new AudioFormat.Builder()
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setSampleRate(Wav.RATE)
-                .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
-                .build();
-        int min = AudioRecord.getMinBufferSize(Wav.RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT);
-        final int size = Math.max(min * 4, 65536);
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            throw new SecurityException("마이크 권한이 없습니다");
+        int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT);
         record = new AudioRecord.Builder()
-                .setAudioFormat(format)
-                .setBufferSizeInBytes(size)
+                .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build())
+                .setBufferSizeInBytes(Math.max(min * 4, RATE * 4))
                 .setAudioPlaybackCaptureConfig(config)
                 .build();
-
-        final File file = new File(folder(this),
-                "REC_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".wav");
-        final FileOutputStream out = new FileOutputStream(file);
-        out.write(Wav.header(0));
         record.startRecording();
-        recording = true;
-
-        final AudioRecord source = record;
-        writer = new Thread(() -> {
-            byte[] buf = new byte[size / 2];
-            try (FileOutputStream o = out) {
-                while (recording) {
-                    int n = source.read(buf, 0, buf.length);
-                    if (n < 0) break;
-                    o.write(buf, 0, n);
-                }
-            } catch (Exception e) {
-                toast("저장 오류(저장공간 확인): " + e.getMessage());
-            }
-            try { Wav.finish(file); } catch (Exception e) { toast("파일 마무리 실패: " + e.getMessage()); }
-            if (recording) main.post(this::stopRecording);
-        });
-        writer.start();
-        changed();
+        elapsedMs = silentMs = 0;
+        level.set(0);
+        running = true;
+        state = State.RECORDING;
+        new Thread(this::run, "recorder").start();
     }
 
-    private void stopRecording() {
-        recording = false;
-        if (record != null) {
-            try { record.stop(); } catch (IllegalStateException ignored) { }
-            if (writer != null) {
-                try { writer.join(3000); } catch (InterruptedException ignored) { }
-                writer = null;
+    private void run() {
+        String title = "녹음 " + new SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(new Date());
+        File temp = new File(Store.pendingFolder(this), title + ".mp3");
+        Store store = new Store(this);
+        String error = null;
+        boolean heard = false;
+        long h = Lame.open(RATE, store.kbps());
+        try (FileOutputStream out = new FileOutputStream(temp)) {
+            short[] pcm = new short[RATE / 20 * 2]; // 0.05초
+            byte[] mp3 = new byte[16384];
+            long frames = 0, lastSound = 0;
+            while (running) {
+                int n = record.read(pcm, 0, pcm.length);
+                if (n < 0) throw new java.io.IOException("소리 입력이 끊겼습니다 (" + n + ")");
+                int peak = 0;
+                for (int i = 0; i < n; i++) peak = Math.max(peak, Math.abs(pcm[i]));
+                frames += n / 2;
+                if (peak > 30) { lastSound = frames; heard = true; }
+                level.accumulateAndGet(peak, Math::max);
+                elapsedMs = frames * 1000 / RATE;
+                silentMs = (frames - lastSound) * 1000 / RATE;
+                out.write(mp3, 0, Math.max(0, Lame.encode(h, pcm, n / 2, mp3)));
             }
-            record.release();
-            record = null;
+            state = State.SAVING;
+            out.write(mp3, 0, Math.max(0, Lame.flush(h, mp3)));
+        } catch (Exception e) {
+            error = "녹음이 중단됐습니다: " + e.getMessage();
         }
-        if (projection != null) {
-            MediaProjection p = projection;
-            projection = null;
-            p.stop();
+        state = State.SAVING;
+        Lame.close(h);
+        record.release();
+        record = null;
+
+        String message;
+        try {
+            boolean chosen = store.save(temp, title);
+            temp.delete();
+            message = error != null ? error + " (그때까지의 소리는 저장했습니다)"
+                    : !chosen ? "지정한 폴더를 쓸 수 없어 Music/SoundCutter에 저장했습니다"
+                    : !heard ? "저장했지만 소리가 없습니다. 재생한 앱이 녹음을 차단했을 수 있습니다"
+                    : "저장했습니다: " + title + ".mp3";
+        } catch (Exception e) {
+            message = "저장하지 못했습니다. 앱을 다시 열면 재시도합니다: " + e.getMessage();
         }
+        String m = message;
+        main.post(() -> finish(m));
+    }
+
+    private void finish(String message) {
+        running = false;
+        if (record != null) { record.release(); record = null; }
+        if (projection != null) { projection.stop(); projection = null; }
+        state = State.IDLE;
+        if (MainActivity.visible) result = message;
+        else Toast.makeText(getApplicationContext(), message, Toast.LENGTH_LONG).show();
         stopForeground(true);
         stopSelf();
-        changed();
     }
 
     @Override public void onDestroy() {
-        if (record != null) stopRecording();
+        running = false;
         super.onDestroy();
-    }
-
-    private void changed() {
-        sendBroadcast(new Intent(CHANGED).setPackage(getPackageName()));
-    }
-
-    private void toast(String s) {
-        main.post(() -> Toast.makeText(getApplicationContext(), s, Toast.LENGTH_LONG).show());
     }
 }

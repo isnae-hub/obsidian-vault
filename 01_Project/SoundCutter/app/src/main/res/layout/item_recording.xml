@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/card"
+    style="@style/Widget.Material3.CardView.Filled"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp"
+    app:cardBackgroundColor="@color/card" app:cardCornerRadius="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="76dp"
+            android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="4dp">
+            <com.google.android.material.button.MaterialButton android:id="@+id/play"
+                style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+                android:layout_width="52dp" android:layout_height="52dp"
+                android:contentDescription="@string/play" app:icon="@drawable/ic_play" app:iconSize="26dp" app:iconTint="@color/teal" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="12dp" android:orientation="vertical">
+                <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:ellipsize="middle" android:singleLine="true" android:textColor="@color/text" android:textSize="17sp" android:textStyle="bold" />
+                <TextView android:id="@+id/meta" style="@style/Digits" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" android:singleLine="true" android:textColor="@color/text_soft" android:textSize="14sp" />
+            </LinearLayout>
+            <com.google.android.material.button.MaterialButton android:id="@+id/more" style="@style/IconButton"
+                android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/more"
+                app:icon="@drawable/ic_more" app:iconTint="@color/text_soft" />
+        </LinearLayout>
+        <com.google.android.material.slider.Slider android:id="@+id/seek" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginHorizontal="6dp" android:visibility="gone" app:labelBehavior="gone"
+            app:thumbHeight="22dp" app:thumbWidth="6dp" app:trackHeight="6dp" app:trackStopIndicatorSize="0dp" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>
